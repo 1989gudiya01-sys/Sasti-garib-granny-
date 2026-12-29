@@ -1,7 +1,10 @@
 import * as xb from 'xrblocks';
 import { HorrorGame } from './game/HorrorGame';
+import { initPWA } from './pwa';
 
 document.addEventListener('DOMContentLoaded', () => {
+  initPWA();
+
   const options = new xb.Options();
   options.enableVR();
   options.xrButton.enabled = false;

@@ -1,0 +1,33 @@
+{
+  "id": "/",
+  "name": "Granny: Spirit of the Underground",
+  "short_name": "SastiGranny",
+  "description": "Realistic 3D first-person survival horror escape game with multi-floor house, shotgun combat, Day-1 Spider mode, and mobile/VR controls.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "theme_color": "#090b0c",
+  "background_color": "#070809",
+  "categories": ["games", "action", "entertainment"],
+  "icons": [
+    {
+      "src": "/pwa-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-maskable-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

@@ -11,6 +11,15 @@ import {
   JoystickSize,
   QualityLevel,
 } from '../types';
+import {
+  canPromptInstall,
+  getShareableUrl,
+  isInstalled,
+  isIOS,
+  isOnline,
+  promptInstall,
+  subscribePWA,
+} from '../pwa';
 
 export interface HUDCallbacks {
   onOpenOptions: () => void;
@@ -90,6 +99,12 @@ export class HorrorHUD {
   private infoModalEl: HTMLDivElement;
   private infoTitleEl: HTMLHeadingElement;
   private infoBodyEl: HTMLParagraphElement;
+  private installBtnEl!: HTMLButtonElement;
+  private pauseInstallBtnEl!: HTMLButtonElement;
+  private installModalEl!: HTMLDivElement;
+  private installModalBodyEl!: HTMLDivElement;
+  private offlineBannerEl!: HTMLDivElement;
+  private unsubscribePWA?: () => void;
 
   private touchControlsEl: HTMLDivElement;
   private crouchBtn: HTMLButtonElement;
@@ -193,7 +208,10 @@ export class HorrorHUD {
         'In a browser, you can close this tab anytime. Press CLOSE to return to the dark hallway.',
       );
     });
-    menuLeft.append(playBtn, optBtn, moreBtn, quitBtn);
+    this.installBtnEl = this.btn('granny-menu-btn install', 'Install App', () => {
+      void this.handleInstallClick();
+    });
+    menuLeft.append(playBtn, this.installBtnEl, optBtn, moreBtn, quitBtn);
     if (vrSupported && callbacks.onEnterVR) {
       menuLeft.appendChild(
         this.btn('granny-menu-btn subtle', 'Enter VR', () => callbacks.onEnterVR?.()),
@@ -522,8 +540,12 @@ export class HorrorHUD {
     pGrid.append(pJoy, pCam);
 
     const pActions = this.el('div', 'pause-actions');
+    this.pauseInstallBtnEl = this.btn('granny-nav-btn install', 'Install App', () => {
+      void this.handleInstallClick();
+    });
     pActions.append(
       this.btn('granny-nav-btn primary', 'Resume', () => this.callbacks.onResume()),
+      this.pauseInstallBtnEl,
       this.btn('granny-nav-btn', 'Restart', () => this.callbacks.onRestart()),
       this.btn('granny-nav-btn', 'Main Menu', () => this.callbacks.onMainMenu()),
     );
@@ -573,6 +595,107 @@ export class HorrorHUD {
     // End Screen (Escape / Game Over)
     this.overlayEndEl = this.el('div', 'horror-modal hidden');
     this.root.appendChild(this.overlayEndEl);
+
+    // PWA Install Guide Modal (Android / iOS / Copy Direct Link)
+    this.installModalEl = this.el('div', 'horror-modal hidden');
+    this.installModalEl.addEventListener('click', (e) => {
+      if (e.target === this.installModalEl) this.installModalEl.classList.add('hidden');
+    });
+    const installCard = this.el('div', 'horror-modal-card horror-install-card');
+    installCard.appendChild(this.el('div', 'horror-note-kicker', 'ANDROID & MOBILE APP'));
+    installCard.appendChild(this.el('h2', 'horror-modal-title', 'Install Sasti Granny'));
+    this.installModalBodyEl = this.el('div', 'install-guide-body');
+    const installActions = this.el('div', 'granny-modal-actions');
+    const copyBtn = this.btn('granny-nav-btn primary', 'Copy Game Link', () => {
+      const url = getShareableUrl();
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard
+          .writeText(url)
+          .then(() => {
+            copyBtn.textContent = 'Link Copied!';
+            window.setTimeout(() => (copyBtn.textContent = 'Copy Game Link'), 2200);
+          })
+          .catch(() => {
+            copyBtn.textContent = 'Select Link Above';
+          });
+      }
+    });
+    const closeInstallBtn = this.btn('granny-nav-btn', 'Close', () => {
+      this.installModalEl.classList.add('hidden');
+    });
+    installActions.append(copyBtn, closeInstallBtn);
+    installCard.append(this.installModalBodyEl, installActions);
+    this.installModalEl.appendChild(installCard);
+    this.root.appendChild(this.installModalEl);
+
+    // Subtle Offline Mode Indicator (no pulsing dots)
+    this.offlineBannerEl = this.el(
+      'div',
+      'hud-offline-banner hidden',
+      'Offline Mode — Cached game data active',
+    );
+    this.root.appendChild(this.offlineBannerEl);
+
+    this.syncPWAState();
+    this.unsubscribePWA = subscribePWA(() => this.syncPWAState());
+  }
+
+  private syncPWAState(): void {
+    const hideInstall = isInstalled();
+    this.installBtnEl.classList.toggle('hidden', hideInstall);
+    this.pauseInstallBtnEl.classList.toggle('hidden', hideInstall);
+    this.offlineBannerEl.classList.toggle('hidden', isOnline());
+  }
+
+  private async handleInstallClick(): Promise<void> {
+    if (canPromptInstall()) {
+      const outcome = await promptInstall();
+      if (outcome === 'accepted') {
+        this.syncPWAState();
+        return;
+      }
+    }
+    this.openInstallGuide();
+  }
+
+  private openInstallGuide(): void {
+    const url = getShareableUrl();
+    const ios = isIOS();
+    this.installModalBodyEl.innerHTML = '';
+
+    const intro = this.el(
+      'p',
+      'horror-modal-desc',
+      ios
+        ? 'Add this game straight to your iPhone / iPad Home Screen for fullscreen play:'
+        : 'Install Sasti Granny directly on your Android phone (no laptop or APK sideload needed):',
+    );
+    const list = this.el('ol', 'install-steps-list');
+    const steps = ios
+      ? [
+          'Open the game link below directly in Safari.',
+          'Tap the Share icon at the bottom of Safari.',
+          'Tap "Add to Home Screen", then press Add.',
+        ]
+      : [
+          'Open the game link below directly in Google Chrome (not inside preview).',
+          'Tap the 3-dots menu (⋮) in the top-right corner.',
+          'Tap "Install app" or "Add to Home screen" to install the icon on your phone.',
+        ];
+    for (const s of steps) {
+      const li = document.createElement('li');
+      li.textContent = s;
+      list.appendChild(li);
+    }
+
+    const linkBox = this.el('div', 'install-link-box', url);
+    const apkNote = this.el(
+      'p',
+      'install-apk-note',
+      'Need a standalone sastigranny.apk file? After pushing this repo to GitHub, open the Releases tab (latest-apk) to download the auto-built APK.',
+    );
+    this.installModalBodyEl.append(intro, list, linkBox, apkNote);
+    this.installModalEl.classList.remove('hidden');
   }
 
   private openInfoModal(title: string, body: string): void {
@@ -1029,6 +1152,7 @@ export class HorrorHUD {
   }
 
   dispose(): void {
+    this.unsubscribePWA?.();
     this.root.remove();
   }
 }
